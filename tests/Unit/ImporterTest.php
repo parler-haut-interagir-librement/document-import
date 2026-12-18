@@ -13,6 +13,7 @@ use Phil\DocumentImport\Internal\Zip;
 use Phil\DocumentImport\Limits;
 use Phil\DocumentImport\Media;
 use Phil\DocumentImport\MediaStore;
+use Phil\DocumentImport\Tests\Unit\Fixture\CountingStream;
 use Phil\DocumentImport\Tests\Unit\Fixture\Docx;
 use Phil\DocumentImport\Tests\Unit\Fixture\Odt;
 use Phil\DocumentImport\Tests\Unit\Fixture\Png;
@@ -221,6 +222,38 @@ final class ImporterTest extends TestCase
         }
     }
 
+    public function testAFileLargerThanTheLimitsIsRefusedWithoutReadingItWhole(): void
+    {
+        CountingStream::register(str_repeat('a', 1 << 20));
+
+        try {
+            new DocumentImporter(limits: new Limits(entryBytes: 10, totalBytes: 1_000))->importFile(CountingStream::SCHEME.'://large.md');
+            self::fail('A file larger than the limits is imported.');
+        } catch (LimitExceeded $limitExceeded) {
+            self::assertSame('The file is larger than 1000 bytes.', $limitExceeded->getMessage());
+        } finally {
+            CountingStream::unregister();
+        }
+
+        // The stream gives its bytes by blocks of 8 KiB at most, the first of which holds the byte past the limit.
+        self::assertLessThanOrEqual(8_192, CountingStream::$read);
+    }
+
+    public function testAFileIsReadUpToTheLargerOfTheTwoLimits(): void
+    {
+        $limits = new Limits(entryBytes: 4, totalBytes: 10);
+        CountingStream::register('aaaaaaaaaa');
+
+        try {
+            self::assertSame('aaaaaaaaaa', new DocumentImporter(limits: $limits)->importFile(CountingStream::SCHEME.'://fits.md')->document->blocks[0]->data['text']);
+            CountingStream::register('aaaaaaaaaaa');
+            $this->expectExceptionObject(LimitExceeded::because('The file is larger than 10 bytes.'));
+            new DocumentImporter(limits: $limits)->importFile(CountingStream::SCHEME.'://one-byte-more.md');
+        } finally {
+            CountingStream::unregister();
+        }
+    }
+
     public function testAMissingFileIsRefused(): void
     {
         $this->expectException(InvalidDocument::class);
@@ -252,7 +285,9 @@ final class ImporterTest extends TestCase
     public function testAnArchiveLargerThanTheLimitIsRefused(): void
     {
         $bytes = Docx::body(str_repeat('<w:p/>', 1000))->bytes();
-        $total = array_sum($this->sizes($bytes));
+        // The names of the entries count, as their bytes do.
+        $sizes = $this->sizes($bytes);
+        $total = array_sum($sizes) + array_sum(array_map(strlen(...), array_keys($sizes)));
         new DocumentImporter(limits: new Limits(1000000, $total))->import($bytes, Format::Docx);
 
         $this->expectException(LimitExceeded::class);

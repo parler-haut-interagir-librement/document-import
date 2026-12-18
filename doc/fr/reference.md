@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=87dac552c8a270fe20aaabd05ef63f2ed1c2fcad7ae0193c3d767b20006dc208 -->
+<!-- phil-dev source-sha256=aee16dffd381c3f6659061c3d94e6c1719fbb23f7930ec57bc6b5748770acb11 -->
 # Référence
 
 | Type | Nature | Rôle |
@@ -18,7 +18,7 @@
 | `Phil\DocumentImport\Report` | `final class` | Ce qu'une importation ou un export a laissé de côté, en lignes, en phrases ou en un bloc |
 | `Phil\DocumentImport\Omission` | `final readonly class` | Une sorte et un détail laissés de côté, et leur nombre |
 | `Phil\DocumentImport\Omitted` | enum | Les sortes de choses laissées de côté, et leur description |
-| `Phil\DocumentImport\Limits` | `final readonly class` | La plus grande entrée, le plus grand fichier et le plus grand flux, l'imbrication la plus profonde, le plus grand nombre d'objets PDF, le plus grand nombre d'opérations pour lire un PDF |
+| `Phil\DocumentImport\Limits` | `final readonly class` | La plus grande entrée, le plus grand fichier et le plus grand flux, l'imbrication la plus profonde, le plus grand nombre d'objets PDF, le plus grand nombre d'opérations pour lire un PDF, le plus de texte que montrent ses pages, le plus d'entrées d'une archive, le plus de cellules de tableau |
 | `Phil\DocumentImport\Exception\DocumentImportException` | interface | Implémentée par chaque exception de la bibliothèque |
 | `Phil\DocumentImport\Exception\InvalidDocument` | `final class` | Un fichier qui n'est pas ce que dit son format |
 | `Phil\DocumentImport\Exception\UnsupportedFormat` | `final class` | Un format ni donné ni détecté |

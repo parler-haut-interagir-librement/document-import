@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=47486ecb28c483c4a76907902d49b1cf712bf4a18bc9c5e935eb79235574f57c -->
+<!-- phil-dev source-sha256=e7ba29916f567d01339f6da59286e886032ce3e97e2d1e488d5c4f7a4905d9a8 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,61 @@
 Tous les changements notables de `phil/document-import` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.2.0-alpha - 2026-12-18
+
+`Limits::$textBytes` borne le texte que montre un PDF et les espaces que
+répète un ODT, 64 Mio par défaut ; `Limits::$entries` borne les entrées d'une archive, 10 000 par défaut, et
+`Limits::$cells` les cellules des tableaux d'un DOCX ou d'un ODT, 1 000 000 par défaut ; les noms des entrées d'une
+archive comptent dans `Limits::$totalBytes`.
+
+### Ajouté
+
+- `Limits::$textBytes` : le texte que peuvent montrer les pages d'un PDF, 64 Mio par défaut — les octets de chaque
+  chaîne montrée, chaque fois qu'un formulaire la montre, et les octets du texte que donnent leurs codes ; aussi les
+  espaces que répète un ODT.
+- `Limits::$entries` : le nombre d'entrées que peut lister une archive DOCX ou ODT, 10 000 par défaut.
+- `Limits::$cells` : le nombre de cellules que peuvent contenir les tableaux d'un DOCX ou d'un ODT une fois leurs
+  fusions et répétitions disposées, tableaux imbriqués compris, 1 000 000 par défaut.
+
+### Sécurité
+
+- Le texte d'un PDF est compté avant d'être gardé, contre `Limits::$textBytes`, et les codes d'une chaîne sont lus un à
+  la fois. Une CMap `ToUnicode` qui donne un long texte pour chaque code, ou un formulaire qui montre les mêmes chaînes
+  encore et encore, faisait croître le texte bien au-delà de la taille du fichier, et une longue chaîne allouait une
+  liste de chaque code, de son texte et de sa largeur avant que rien n'en soit compté : un PDF de quelques kilo-octets
+  pouvait épuiser la mémoire du processus.
+- `DocumentImporter::importFile()` ne lit pas plus d'un octet au-delà de la plus grande de `entryBytes` et
+  `totalBytes`, et refuse un fichier plus grand sans en lire le reste. Le fichier entier était lu en mémoire avant que
+  sa taille soit vérifiée.
+- Un objet compressé d'un PDF est trouvé par sa position dans son flux d'objets sans repasser par le flux, et les objets
+  d'un flux sont refusés quand ils sont lus dans plus d'octets qu'il n'en contient. Chaque objet était trouvé en copiant
+  la liste de son flux, ce qui faisait croître le travail avec le carré du nombre d'objets, et un en-tête qui pointait
+  tous ses objets vers un même grand objet le faisait analyser de nouveau pour chacun.
+- Les prédicteurs PNG et TIFF, l'ASCII base 85 et l'arbre des pages d'un PDF sont lus par positions, et la taille que
+  donne un prédicteur est comptée avant que ses rangées soient reconstituées ; l'ASCII base 85 s'arrête à la limite
+  d'une entrée. Une rangée, ou un caractère, devenait une chaîne à part avant qu'aucune limite ne soit vérifiée : un
+  flux de quelques mégaoctets prenait des gigaoctets de mémoire, et un arbre des pages profond copiait ses pages à
+  chaque niveau.
+- Les espaces que répète un `text:s` d'un ODT sont comptés contre `Limits::$textBytes` avant d'être créés. Son nombre
+  était pris tel quel : quelques octets demandaient autant d'espaces qu'en contient un entier et épuisaient la mémoire
+  du processus.
+- Un tableau imbriqué dans une cellule d'un ODT est lu par ses propres cellules, et les tableaux imbriqués plus
+  profondément que `Limits::$depth` sont refusés. Chaque tableau imbriqué parcourait toutes les cellules sous lui,
+  celles des tableaux qu'il contenait comprises : le texte des cellules les plus profondes doublait à chaque niveau.
+- Les fusions des cellules d'un DOCX sont comptées contre `Limits::$cells` avant que la grille soit disposée, et une
+  ligne n'est plus recopiée pour chacune de ses cellules. Un `gridSpan` aussi grand qu'un entier, ou une ligne large
+  au-dessus de nombreuses lignes étroites, remplissait la mémoire du processus de cellules vides.
+- Les lignes et colonnes répétées des tableaux d'un ODT sont comptées contre `Limits::$cells` avant d'être disposées,
+  les lignes plus courtes complétées jusqu'à la plus large. Chaque ligne et cellule se répétait 256 fois au plus, mais
+  un tableau de nombreuses lignes semblables demandait des millions de cellules.
+- Une archive est refusée quand elle liste plus d'entrées que `Limits::$entries`, les noms de ses entrées comptent dans
+  `Limits::$totalBytes`, et seules les entrées que demande le format sont lues. Chaque entrée était lue, et son nom
+  gardé, quel que soit le nombre qu'en listait l'archive.
+- Exige `phil/markup` 0.5.0-alpha, son dernier correctif de sécurité ; les versions antérieures ne sont plus acceptées.
+- Exige `phil/svg-sanitizer` 0.2.0-alpha, son dernier correctif de sécurité ; les versions antérieures ne sont plus
+  acceptées.
+- Exige `phil/ujo` 0.3.0-alpha, son dernier correctif de sécurité ; les versions antérieures ne sont plus acceptées.
 
 ## 0.1.3-alpha - 2026-12-16
 

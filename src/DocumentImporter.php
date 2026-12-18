@@ -47,14 +47,16 @@ final readonly class DocumentImporter
      *
      * @throws InvalidDocument   when the file cannot be read or is not what its format says
      * @throws UnsupportedFormat when the format is not given and cannot be detected
-     * @throws LimitExceeded     when an archive is larger than the limits once uncompressed
+     * @throws LimitExceeded     when the file, or an archive once uncompressed, is larger than the limits
      * @throws InvalidSource     when the Markdown or HTML reader given refuses the source
      * @throws InvalidUjo        when the media store answers an address an image block refuses
      * @throws UnknownBlockType  when the normalizer given does not know a block type the import writes
      */
     public function importFile(string $path, ?Format $format = null): Imported
     {
-        $contents = is_file($path) ? file_get_contents($path) : false;
+        // One byte past the largest limit tells a file too large from one that fits, without reading the rest of it.
+        $length = max(1, max($this->limits->totalBytes, $this->limits->entryBytes) + 1);
+        $contents = is_file($path) ? file_get_contents($path, length: $length) : false;
 
         if (false === $contents) {
             throw InvalidDocument::because(\sprintf('The file "%s" cannot be read.', $path));
@@ -68,7 +70,7 @@ final readonly class DocumentImporter
      *
      * @throws InvalidDocument   when the file is not what its format says
      * @throws UnsupportedFormat when the format is not given and cannot be detected
-     * @throws LimitExceeded     when a document is larger, or nests deeper, than the limits
+     * @throws LimitExceeded     when a document is larger, nests deeper, or holds more entries, cells or text than the limits
      * @throws InvalidSource     when the Markdown or HTML reader given refuses the source
      * @throws InvalidUjo        when the media store answers an address an image block refuses
      * @throws UnknownBlockType  when the normalizer given does not know a block type the import writes
@@ -77,7 +79,7 @@ final readonly class DocumentImporter
     {
         Format::refuseLegacy($contents);
         $format ??= Format::detect($contents, $filename);
-        $out = new Builder($this->media, $this->svg, $this->styles);
+        $out = new Builder($this->media, $this->svg, $this->styles, $this->limits);
         $this->checkSize($contents, Format::Fodt === $format ? $this->limits->entryBytes : $this->limits->totalBytes);
 
         if (Format::Markdown === $format || Format::Html === $format) {
@@ -89,8 +91,8 @@ final readonly class DocumentImporter
         }
 
         $metadata = match ($format) {
-            Format::Docx => new DocxReader(Archive::open($contents, $this->limits), $out)->read(),
-            Format::Odt => new OdtReader(Archive::open($contents, $this->limits), $out)->read(),
+            Format::Docx => Archive::read($contents, $this->limits, static fn (Archive $archive): array => new DocxReader($archive, $out)->read()),
+            Format::Odt => Archive::read($contents, $this->limits, static fn (Archive $archive): array => new OdtReader($archive, $out)->read()),
             Format::Fodt => new OdtReader(Archive::of(['content.xml' => $contents]), $out)->readFlat(),
             Format::Rtf => new RtfReader($contents, $out, $this->limits)->read(),
             default => new PdfReader($contents, $out, $this->limits)->read(),

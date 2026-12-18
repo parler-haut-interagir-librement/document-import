@@ -6,6 +6,56 @@ All notable changes to `phil/document-import` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.2.0-alpha - 2026-12-18
+
+`Limits::$textBytes` bounds the text a PDF shows and the spaces an ODT repeats, 64 MiB
+by default; `Limits::$entries` bounds the entries of an archive, 10 000 by default, and `Limits::$cells` the cells of
+the tables of a DOCX or ODT, 1 000 000 by default; the names of the entries of an archive count against
+`Limits::$totalBytes`.
+
+### Added
+
+- `Limits::$textBytes`: how much text the pages of a PDF may show, 64 MiB by default — the bytes of each string shown,
+  each time a form shows it, and the bytes of text their codes give; also the spaces an ODT repeats.
+- `Limits::$entries`: how many entries a DOCX or ODT archive may list, 10 000 by default.
+- `Limits::$cells`: how many cells the tables of a DOCX or ODT may hold once their spans and repeats are laid out,
+  nested tables included, 1 000 000 by default.
+
+### Security
+
+- The text of a PDF is counted before it is kept, against `Limits::$textBytes`, and the codes of a string are read one
+  at a time. A `ToUnicode` CMap that gives a long text for each code, or a form that shows the same strings again and
+  again, made the text grow far past the size of the file, and a long string allocated a list of every code, its text
+  and its width before any of it was counted: a PDF of a few kilobytes could exhaust the memory of the process.
+- `DocumentImporter::importFile()` reads no more than one byte past the larger of `entryBytes` and `totalBytes`, and
+  refuses a larger file without reading the rest of it. The whole file was read into memory before its size was
+  checked.
+- A compressed object of a PDF is found by its position in its object stream without going through the stream again,
+  and the objects of a stream are refused when they are read from more bytes than it holds. Each object was found by
+  copying the list of its stream, which made the work grow with the square of the objects, and a header pointing all
+  its objects to one large object had it parsed again for each.
+- The PNG and TIFF predictors, ASCII base-85 and the page tree of a PDF are read through offsets, and the size a
+  predictor gives is counted before its rows are restored; ASCII base-85 stops at the entry limit. A row, or a
+  character, became a string of its own before any limit was checked: a stream of a few megabytes took gigabytes of
+  memory, and a deep page tree copied its pages at each level.
+- The spaces a `text:s` of an ODT repeats are counted against `Limits::$textBytes` before they are made. Its count was
+  taken as given: a few bytes asked for as many spaces as an integer holds and exhausted the memory of the process.
+- A table nested in a cell of an ODT is read through its own cells, and tables nested deeper than `Limits::$depth` are
+  refused. Each nested table went through every cell below it, those of the tables it held included, so the text of
+  the deepest cells doubled at each level.
+- The spans of the cells of a DOCX are counted against `Limits::$cells` before the grid is laid out, and a row is no
+  longer copied for each of its cells. A `gridSpan` as large as an integer, or a wide row above many narrow ones,
+  filled the memory of the process with empty cells.
+- The repeated rows and columns of the tables of an ODT are counted against `Limits::$cells` before they are laid out,
+  the shorter rows filled to the widest. Each row and cell repeated 256 times at most, but a table of many such rows
+  asked for millions of cells.
+- An archive is refused when it lists more entries than `Limits::$entries`, the names of its entries count against
+  `Limits::$totalBytes`, and only the entries the format asks for are read. Every entry was read, and its name kept,
+  however many the archive listed.
+- Requires `phil/markup` 0.5.0-alpha, its latest security release; earlier versions are no longer accepted.
+- Requires `phil/svg-sanitizer` 0.2.0-alpha, its latest security release; earlier versions are no longer accepted.
+- Requires `phil/ujo` 0.3.0-alpha, its latest security release; earlier versions are no longer accepted.
+
 ## 0.1.3-alpha - 2026-12-16
 
 ### Changed
